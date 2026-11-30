@@ -28,10 +28,8 @@
         "Everlasting Light  40.onsong",
         "Lights 18a.onsong",
         "Burning Down the House 21a.onsong"
-      ]
-    }
-  ],
-    {
+      ],
+      
       "name": "Cliff McGoon",
       "songs": [
         "Dead Flowers.onsong",
@@ -39,7 +37,7 @@
         "Life By The Drop.onsong",
         "Operator.onsong",
         "Tennessee Whiskey.onsong"
-      ]
+      ]      
     }
   ],
   "raw": [
