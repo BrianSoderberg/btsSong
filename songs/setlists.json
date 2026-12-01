@@ -42,7 +42,6 @@
   ],
   "raw": [
     {
-      "id": "smuoxqkf627k26",
       "name": "BigBlock2",
       "songIds": [
         "gh:songs/Dancing in the Dark 14a.onsong",
@@ -70,7 +69,6 @@
         "gh:songs/Lights 18a.onsong",
         "gh:songs/Burning Down the House 21a.onsong"
       ],
-      "shared": true
     }
   ]
 }
