@@ -70,7 +70,7 @@
         "gh:songs/Lights 18a.onsong",
         "gh:songs/Burning Down the House 21a.onsong"
       ],
-      "shared": false
+      "shared": true
     }
   ]
 }
