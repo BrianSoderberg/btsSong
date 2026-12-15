@@ -9,6 +9,18 @@
 <meta name="apple-mobile-web-app-title" content="btsSong">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#14181c">
+<script>
+/* Old-browser safety net: if the app script fails to start, say so on screen instead of a silent blank list. */
+window.addEventListener('error', function(e){
+  try{
+    if(document.getElementById('osvErr')) return;
+    var d = document.createElement('div'); d.id = 'osvErr';
+    d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#b4402f;color:#fff;padding:10px 14px;font:13px/1.4 -apple-system,Helvetica,Arial,sans-serif;';
+    d.textContent = 'btsSong could not start on this browser: ' + (e.message || 'unknown error') + ' (line ' + (e.lineno || '?') + '). Try updating iOS/Safari.';
+    (document.body || document.documentElement).appendChild(d);
+  }catch(x){}
+});
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -327,7 +339,7 @@
 
 <aside id="sidebar">
   <div id="brand">
-    <div class="mark">btsSong v0.13</div>
+    <div class="mark">btsSong v0.14</div>
     <div class="sub">OnSong Viewer</div>
   </div>
   <div id="folderBarWrap" style="display:none;">
@@ -479,7 +491,7 @@
     activeSetlistId: 'all',
     activeId: null,
     listEditing: false,
-    folder: (function(){ try{ return localStorage.getItem('osv_folder_v1'); }catch(e){ return null; } })() ?? '*', // '*' = all folders, '' = top level of songs/, else a subfolder path like 'gig1'
+    folder: (function(){ try{ var f = localStorage.getItem('osv_folder_v1'); return f === null ? '*' : f; }catch(e){ return '*'; } })(), // '*' = all folders, '' = top level of songs/, else a subfolder path like 'gig1'
     transpose: 0,
     fontSize: 18,
     theme: localStorage.getItem('osv_theme') || 'dark',
