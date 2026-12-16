@@ -339,7 +339,7 @@ window.addEventListener('error', function(e){
 
 <aside id="sidebar">
   <div id="brand">
-    <div class="mark">btsSong v0.14</div>
+    <div class="mark">btsSong v0.15</div>
     <div class="sub">OnSong Viewer</div>
   </div>
   <div id="folderBarWrap" style="display:none;">
@@ -1392,7 +1392,14 @@ window.addEventListener('error', function(e){
       const prefix = dirPath ? dirPath + '/' : '';
       console.log('[btsSong] Discovering songs from repo:', owner+'/'+repo);
       const files = await fetchRepoFiles(owner, repo, prefix, forceFresh === true);
-      if(!files){ console.warn('[btsSong] No file list available — keeping what is already loaded.'); return; }
+      if(!files){
+        console.warn('[btsSong] No file list available — keeping what is already loaded.');
+        if(!state.songs.length){
+          els.emptyState.style.display = 'block';
+          els.emptyState.textContent = 'Could not load the song list from GitHub. This is usually the GitHub limit of 60 lookups per hour per WiFi network (everyone on the same WiFi shares it), or no internet connection. Wait a few minutes, or try cellular data, then tap ↻ Rescan.';
+        }
+        return;
+      }
 
       const hidden = loadHiddenIds();
       const seen = new Set();
