@@ -171,6 +171,27 @@ window.addEventListener('error', function(e){
     font-size:24px; line-height:1;
   }
 
+  /* Sticky note (per-song, saved on this device) */
+  #noteToggle .dot{ color:#ffd133; }
+  #stickyNote{
+    display:none; position:fixed; z-index:36; width:min(260px, 80vw);
+    background:#ffeb7a; color:#2b2410; border-radius:6px;
+    box-shadow:0 6px 18px rgba(0,0,0,.45); touch-action:none;
+  }
+  #stickyNote .noteHead{
+    display:flex; align-items:center; gap:6px; padding:4px 6px; background:#f5d84a; border-radius:6px 6px 0 0;
+    cursor:grab; user-select:none; -webkit-user-select:none; font:600 12px/1 -apple-system,Helvetica,Arial,sans-serif; touch-action:none;
+  }
+  #stickyNote .noteHead .t{ flex:1; }
+  #stickyNote .noteHead button{
+    background:none; border:none; color:#2b2410; font-size:15px; line-height:1; padding:4px 6px; cursor:pointer;
+  }
+  #stickyNote textarea{
+    display:block; width:100%; box-sizing:border-box; min-height:96px; padding:8px 10px; border:none; outline:none; resize:none;
+    background:transparent; color:#2b2410; font:16px/1.35 -apple-system,Helvetica,Arial,sans-serif; touch-action:auto;
+  }
+  #stickyNote textarea::placeholder{ color:rgba(43,36,16,.5); }
+
   #songArea{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:28px 5vw 40vh; scroll-behavior:smooth; }
 
   #floatingControls{
@@ -339,7 +360,7 @@ window.addEventListener('error', function(e){
 
 <aside id="sidebar">
   <div id="brand">
-    <div class="mark">btsSong v0.16</div>
+    <div class="mark">btsSong v0.17</div>
     <div class="sub">OnSong Viewer</div>
   </div>
   <div id="folderBarWrap" style="display:none;">
@@ -386,6 +407,9 @@ window.addEventListener('error', function(e){
       <button id="capoCompToggle" title="Shift chords up by the song's capo amount — for players without a capo, e.g. bass">🪗 Capo comp</button>
     </div>
     <div class="grp">
+      <button id="noteToggle" title="Sticky note for this song (saved on this device)">📝 Note</button>
+    </div>
+    <div class="grp">
       <button id="fontDown" title="Smaller text">A−</button>
       <button id="fontUp" title="Larger text">A+</button>
     </div>
@@ -400,6 +424,10 @@ window.addEventListener('error', function(e){
       <div class="mark">♫</div>
       <div>Select a song from the setlist to begin</div>
     </div>
+  </div>
+  <div id="stickyNote">
+    <div class="noteHead"><span class="t">📝 Note</span><button id="noteClear" title="Delete this note">🗑</button><button id="noteClose" title="Hide note">✕</button></div>
+    <textarea id="noteText" rows="4" placeholder="Notes for this song…" spellcheck="false"></textarea>
   </div>
   <div id="floatingControls">
     <button id="prevSongBtn" title="Previous song">⏮</button>
@@ -552,7 +580,7 @@ window.addEventListener('error', function(e){
     if(!confirm('Remove "'+song.name+'" from your library? It will also be removed from any setlists.')) return;
     state.songs = state.songs.filter(s=>s.id!==id);
     state.setlists.forEach(sl=>{ sl.songIds = sl.songIds.filter(sid=>sid!==id); });
-    if(state.activeId === id){ state.activeId = null; els.songArea.innerHTML = '<div id="placeholder"><div class="mark">♫</div><div>Select a song from the setlist to begin</div></div>'; document.getElementById('editToggle').disabled = true; }
+    if(state.activeId === id){ state.activeId = null; els.songArea.innerHTML = '<div id="placeholder"><div class="mark">♫</div><div>Select a song from the setlist to begin</div></div>'; document.getElementById('editToggle').disabled = true; if(window.osvUpdateNote) window.osvUpdateNote(); }
     if(song.source === 'github'){
       const hidden = loadHiddenIds();
       hidden.add(id);
@@ -1231,6 +1259,7 @@ window.addEventListener('error', function(e){
     }
     renderList();
     renderSong(song);
+    if(window.osvUpdateNote) window.osvUpdateNote();
     document.getElementById('editToggle').disabled = false;
     updateSongNavButtons();
     if(window.innerWidth <= 820) els.sidebar.classList.add('collapsed');
@@ -1938,6 +1967,88 @@ window.addEventListener('error', function(e){
   }
   prevSongBtn.onclick = ()=> goToAdjacentSong(-1);
   nextSongBtn.onclick = ()=> goToAdjacentSong(1);
+
+  /* ---------------- Sticky note (one per song, saved on this device) ---------------- */
+  (function setupNotes(){
+    const LS_NOTES = 'osv_notes_v1', LS_POS = 'osv_note_pos_v1';
+    const noteEl = document.getElementById('stickyNote');
+    const ta = document.getElementById('noteText');
+    const btn = document.getElementById('noteToggle');
+    const head = noteEl.querySelector('.noteHead');
+    let notes = {};
+    try{ notes = JSON.parse(localStorage.getItem(LS_NOTES) || '{}') || {}; }catch(e){ notes = {}; }
+    let open = false;
+
+    function saveNotes(){ try{ localStorage.setItem(LS_NOTES, JSON.stringify(notes)); }catch(e){} }
+    function clamp(x, y){
+      const w = noteEl.offsetWidth || 260, h = noteEl.offsetHeight || 140;
+      return { x: Math.max(0, Math.min(window.innerWidth - w, x)), y: Math.max(48, Math.min(window.innerHeight - 44, y)) };
+    }
+    function place(){
+      let pos = null;
+      try{ pos = JSON.parse(localStorage.getItem(LS_POS) || 'null'); }catch(e){}
+      const w = noteEl.offsetWidth || 260;
+      const p = clamp(pos ? pos.x : window.innerWidth - w - 14, pos ? pos.y : 64);
+      noteEl.style.left = p.x + 'px'; noteEl.style.top = p.y + 'px';
+    }
+    function render(){
+      const id = state.activeId;
+      noteEl.style.display = (id && open) ? 'block' : 'none';
+      if(id && open) place();
+      const has = !!(id && notes[id]);
+      btn.classList.toggle('active', !!(id && open));
+      btn.innerHTML = has ? '📝 Note <span class="dot">•</span>' : '📝 Note';
+    }
+    // Called whenever the song changes: show the note automatically if this song has one.
+    window.osvUpdateNote = function(){
+      const id = state.activeId;
+      ta.value = id ? (notes[id] || '') : '';
+      open = !!(id && notes[id]);
+      render();
+    };
+
+    ta.addEventListener('input', ()=>{
+      const id = state.activeId; if(!id) return;
+      if(ta.value.trim()) notes[id] = ta.value; else delete notes[id];
+      saveNotes();
+      btn.innerHTML = notes[id] ? '📝 Note <span class="dot">•</span>' : '📝 Note';
+    });
+    btn.onclick = ()=>{
+      if(!state.activeId) return;
+      if(open){ open = false; render(); return; }
+      open = true; render();
+      if(!ta.value) ta.focus();
+    };
+    document.getElementById('noteClose').onclick = ()=>{ open = false; render(); };
+    document.getElementById('noteClear').onclick = ()=>{
+      const id = state.activeId; if(!id) return;
+      if(ta.value.trim() && !confirm('Delete this note?')) return;
+      delete notes[id]; saveNotes(); ta.value = ''; open = false; render();
+    };
+
+    // Drag by the yellow header (mouse or finger); position is remembered
+    let drag = null;
+    head.addEventListener('pointerdown', e=>{
+      if(e.target.closest('button')) return;
+      const r = noteEl.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      try{ head.setPointerCapture(e.pointerId); }catch(err){}
+      e.preventDefault();
+    });
+    head.addEventListener('pointermove', e=>{
+      if(!drag) return;
+      const p = clamp(e.clientX - drag.dx, e.clientY - drag.dy);
+      noteEl.style.left = p.x + 'px'; noteEl.style.top = p.y + 'px';
+    });
+    function endDrag(){
+      if(!drag) return;
+      drag = null;
+      try{ localStorage.setItem(LS_POS, JSON.stringify({ x: parseFloat(noteEl.style.left), y: parseFloat(noteEl.style.top) })); }catch(e){}
+    }
+    head.addEventListener('pointerup', endDrag);
+    head.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', ()=>{ if(noteEl.style.display === 'block') place(); });
+  })();
 
   /* ---------------- Swipe left/right in the song area = next/previous song ---------------- */
   (function setupSwipe(){
