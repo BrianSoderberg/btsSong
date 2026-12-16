@@ -174,9 +174,9 @@ window.addEventListener('error', function(e){
   /* Sticky note (per-song, saved on this device) */
   #noteToggle .dot{ color:#ffd133; }
   #stickyNote{
-    display:none; position:fixed; z-index:36; width:min(260px, 80vw);
+    display:none; position:absolute; z-index:5; width:min(260px, 80%);
     background:#ffeb7a; color:#2b2410; border-radius:6px;
-    box-shadow:0 6px 18px rgba(0,0,0,.45); touch-action:none;
+    box-shadow:0 6px 18px rgba(0,0,0,.45);
   }
   #stickyNote .noteHead{
     display:flex; align-items:center; gap:6px; padding:4px 6px; background:#f5d84a; border-radius:6px 6px 0 0;
@@ -192,7 +192,7 @@ window.addEventListener('error', function(e){
   }
   #stickyNote textarea::placeholder{ color:rgba(43,36,16,.5); }
 
-  #songArea{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:28px 5vw 40vh; scroll-behavior:smooth; }
+  #songArea{ position:relative; flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:28px 5vw 40vh; scroll-behavior:smooth; }
 
   #floatingControls{
     position:fixed; z-index:35; right:calc(20px + env(safe-area-inset-right));
@@ -360,7 +360,7 @@ window.addEventListener('error', function(e){
 
 <aside id="sidebar">
   <div id="brand">
-    <div class="mark">btsSong v0.17</div>
+    <div class="mark">btsSong v0.18</div>
     <div class="sub">OnSong Viewer</div>
   </div>
   <div id="folderBarWrap" style="display:none;">
@@ -1968,31 +1968,45 @@ window.addEventListener('error', function(e){
   prevSongBtn.onclick = ()=> goToAdjacentSong(-1);
   nextSongBtn.onclick = ()=> goToAdjacentSong(1);
 
-  /* ---------------- Sticky note (one per song, saved on this device) ---------------- */
+  /* ---------------- Sticky note (one per song, saved on this device, scrolls with the song) ---------------- */
   (function setupNotes(){
-    const LS_NOTES = 'osv_notes_v1', LS_POS = 'osv_note_pos_v1';
+    const LS_NOTES = 'osv_notes_v1', LS_POS = 'osv_note_pos_v2';
+    const area = els.songArea;
     const noteEl = document.getElementById('stickyNote');
     const ta = document.getElementById('noteText');
     const btn = document.getElementById('noteToggle');
     const head = noteEl.querySelector('.noteHead');
-    let notes = {};
+    let notes = {}, positions = {};
     try{ notes = JSON.parse(localStorage.getItem(LS_NOTES) || '{}') || {}; }catch(e){ notes = {}; }
+    try{ positions = JSON.parse(localStorage.getItem(LS_POS) || '{}') || {}; }catch(e){ positions = {}; }
     let open = false;
 
+    // The note is a child of the scrolling song area, so it moves with the lyrics.
+    // renderSong() replaces the area's contents, so put the note back whenever that happens.
+    function attach(){ if(noteEl.parentNode !== area) area.appendChild(noteEl); }
+    attach();
+    new MutationObserver(attach).observe(area, { childList:true });
+
     function saveNotes(){ try{ localStorage.setItem(LS_NOTES, JSON.stringify(notes)); }catch(e){} }
+    function savePos(){ try{ localStorage.setItem(LS_POS, JSON.stringify(positions)); }catch(e){} }
     function clamp(x, y){
-      const w = noteEl.offsetWidth || 260, h = noteEl.offsetHeight || 140;
-      return { x: Math.max(0, Math.min(window.innerWidth - w, x)), y: Math.max(48, Math.min(window.innerHeight - 44, y)) };
+      const w = noteEl.offsetWidth || 260;
+      return {
+        x: Math.max(0, Math.min(area.clientWidth - w, x)),
+        y: Math.max(0, Math.min(Math.max(area.scrollHeight - 60, 0), y))
+      };
     }
     function place(){
-      let pos = null;
-      try{ pos = JSON.parse(localStorage.getItem(LS_POS) || 'null'); }catch(e){}
+      const id = state.activeId;
       const w = noteEl.offsetWidth || 260;
-      const p = clamp(pos ? pos.x : window.innerWidth - w - 14, pos ? pos.y : 64);
+      const saved = id && positions[id];
+      // default: top-right of what is currently on screen
+      const p = clamp(saved ? saved.x : area.clientWidth - w - 14, saved ? saved.y : area.scrollTop + 12);
       noteEl.style.left = p.x + 'px'; noteEl.style.top = p.y + 'px';
     }
     function render(){
       const id = state.activeId;
+      attach();
       noteEl.style.display = (id && open) ? 'block' : 'none';
       if(id && open) place();
       const has = !!(id && notes[id]);
@@ -2016,17 +2030,20 @@ window.addEventListener('error', function(e){
     btn.onclick = ()=>{
       if(!state.activeId) return;
       if(open){ open = false; render(); return; }
-      open = true; render();
+      open = true;
+      // a freshly opened note appears where you are looking, not at an old scrolled-away spot
+      if(positions[state.activeId]){ const sp = positions[state.activeId]; if(sp.y < area.scrollTop || sp.y > area.scrollTop + area.clientHeight - 60){ delete positions[state.activeId]; savePos(); } }
+      render();
       if(!ta.value) ta.focus();
     };
     document.getElementById('noteClose').onclick = ()=>{ open = false; render(); };
     document.getElementById('noteClear').onclick = ()=>{
       const id = state.activeId; if(!id) return;
       if(ta.value.trim() && !confirm('Delete this note?')) return;
-      delete notes[id]; saveNotes(); ta.value = ''; open = false; render();
+      delete notes[id]; delete positions[id]; saveNotes(); savePos(); ta.value = ''; open = false; render();
     };
 
-    // Drag by the yellow header (mouse or finger); position is remembered
+    // Drag by the yellow header (mouse or finger); the spot is remembered for this song
     let drag = null;
     head.addEventListener('pointerdown', e=>{
       if(e.target.closest('button')) return;
@@ -2037,13 +2054,14 @@ window.addEventListener('error', function(e){
     });
     head.addEventListener('pointermove', e=>{
       if(!drag) return;
-      const p = clamp(e.clientX - drag.dx, e.clientY - drag.dy);
+      const ar = area.getBoundingClientRect();
+      const p = clamp(e.clientX - drag.dx - ar.left, e.clientY - drag.dy - ar.top + area.scrollTop);
       noteEl.style.left = p.x + 'px'; noteEl.style.top = p.y + 'px';
     });
     function endDrag(){
       if(!drag) return;
       drag = null;
-      try{ localStorage.setItem(LS_POS, JSON.stringify({ x: parseFloat(noteEl.style.left), y: parseFloat(noteEl.style.top) })); }catch(e){}
+      if(state.activeId){ positions[state.activeId] = { x: parseFloat(noteEl.style.left), y: parseFloat(noteEl.style.top) }; savePos(); }
     }
     head.addEventListener('pointerup', endDrag);
     head.addEventListener('pointercancel', endDrag);
@@ -2065,7 +2083,7 @@ window.addEventListener('error', function(e){
     els.songArea.addEventListener('touchstart', e=>{
       tracking = false;
       if(e.touches.length !== 1 || state.editing) return;
-      if(e.target.closest('button,input,textarea,select,a,#floatingControls')) return;
+      if(e.target.closest('button,input,textarea,select,a,#floatingControls,#stickyNote')) return;
       if(scrollsHorizontally(e.target)) return;
       const t = e.touches[0];
       if(t.clientX < 24) return; // leave the iOS edge-swipe "back" gesture alone
@@ -2087,7 +2105,7 @@ window.addEventListener('error', function(e){
     els.songArea.addEventListener('mousedown', e=>{
       mDown = false;
       if(e.button !== 0 || state.editing) return;
-      if(e.target.closest('button,input,textarea,select,a,#floatingControls')) return;
+      if(e.target.closest('button,input,textarea,select,a,#floatingControls,#stickyNote')) return;
       if(scrollsHorizontally(e.target)) return;
       sx = e.clientX; sy = e.clientY; st = Date.now(); mDown = true;
     });
