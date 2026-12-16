@@ -339,7 +339,7 @@ window.addEventListener('error', function(e){
 
 <aside id="sidebar">
   <div id="brand">
-    <div class="mark">btsSong v0.15</div>
+    <div class="mark">btsSong v0.16</div>
     <div class="sub">OnSong Viewer</div>
   </div>
   <div id="folderBarWrap" style="display:none;">
@@ -1070,6 +1070,10 @@ window.addEventListener('error', function(e){
     els.songArea.scrollTop = 0;
   }
 
+  // Cache-buster. (Not fetch's cache:'no-store' option: older iOS WebKit turns that into a CORS preflight that GitHub rejects.)
+  function bust(url){ return url + (url.indexOf('?') < 0 ? '?' : '&') + '_=' + Date.now(); }
+  let discoveryNote = '';
+
   function escapeHtml(s){
     return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
@@ -1219,7 +1223,7 @@ window.addEventListener('error', function(e){
     updateTransposeReadout();
     if(!song.content && song.url){
       try{
-        const res = await fetch(song.url, { cache: 'no-store' });
+        const res = await fetch(bust(song.url));
         song.content = stripBOM(decodeText(await res.arrayBuffer()));
       }catch(e){
         song.content = 'Error: could not load ' + song.name;
@@ -1268,7 +1272,7 @@ window.addEventListener('error', function(e){
     const controller = new AbortController();
     const timeoutId = setTimeout(()=> controller.abort(), 15000);
     try{
-      const res = await fetch(apiUrl, { signal: controller.signal, cache: 'no-store' });
+      const res = await fetch(bust(apiUrl), { signal: controller.signal });
       clearTimeout(timeoutId);
       if(!res.ok){
         console.warn('[btsSong] GitHub fetch failed:', apiUrl, '— status', res.status, res.statusText);
@@ -1329,17 +1333,18 @@ window.addEventListener('error', function(e){
     const controller = new AbortController();
     const t = setTimeout(()=> controller.abort(), 15000);
     try{
-      const res = await fetch('https://api.github.com/repos/'+owner+'/'+repo+'/git/trees/HEAD?recursive=1', { signal: controller.signal, cache:'no-store' });
+      const res = await fetch(bust('https://api.github.com/repos/'+owner+'/'+repo+'/git/trees/HEAD?recursive=1'), { signal: controller.signal });
       clearTimeout(t);
       if(res.ok){
         const data = await res.json();
         paths = (data.tree || []).filter(i=>i.type==='blob').map(i=>i.path);
         if(data.truncated) console.warn('[btsSong] repo tree was truncated by GitHub — some files may be missing.');
       } else {
+        discoveryNote = 'GitHub answered with status ' + res.status;
         console.warn('[btsSong] GitHub tree fetch failed — status', res.status);
         if(res.status === 403) { console.warn('[btsSong] 403 usually means the GitHub API rate limit (60/hour per IP). Wait and retry.'); return null; }
       }
-    }catch(e){ clearTimeout(t); console.warn('[btsSong] GitHub tree fetch error:', e); }
+    }catch(e){ clearTimeout(t); discoveryNote = (e && e.name === 'AbortError') ? 'timed out after 15 seconds' : 'network error: ' + (e && e.message ? e.message : e); console.warn('[btsSong] GitHub tree fetch error:', e); }
 
     if(!paths){
       // Fallback: walk repo root + songs/ with the contents API
@@ -1396,7 +1401,7 @@ window.addEventListener('error', function(e){
         console.warn('[btsSong] No file list available — keeping what is already loaded.');
         if(!state.songs.length){
           els.emptyState.style.display = 'block';
-          els.emptyState.textContent = 'Could not load the song list from GitHub. This is usually the GitHub limit of 60 lookups per hour per WiFi network (everyone on the same WiFi shares it), or no internet connection. Wait a few minutes, or try cellular data, then tap ↻ Rescan.';
+          els.emptyState.textContent = 'Could not load the song list from GitHub. This is usually the GitHub limit of 60 lookups per hour per WiFi network (everyone on the same WiFi shares it), or no internet connection. Wait a few minutes, or try cellular data, then tap ↻ Rescan.' + (discoveryNote ? ' (Details: ' + discoveryNote + ')' : '');
         }
         return;
       }
@@ -1426,7 +1431,7 @@ window.addEventListener('error', function(e){
       const setlistFiles = files.filter(f=>isSetlistFile(f.name));
       const loaded = await Promise.all(setlistFiles.map(async f=>{
         try{
-          const res = await fetch(rawUrl(owner, repo, f.path), { cache:'no-store' });
+          const res = await fetch(bust(rawUrl(owner, repo, f.path)));
           if(!res.ok) return null;
           const data = await res.json();
           return { folder: f.folder, entries: Array.isArray(data) ? data : (data.setlists || []) };

@@ -1,8 +1,12 @@
 // Service worker for the OnSong Viewer — enables offline use after the first online visit.
-// Strategy: cache-first, falling back to network; successful network responses refresh the cache
-// in the background so you always get the fastest (offline-safe) load, with silent updates when online.
+// Two strategies:
+//  - GitHub data (api.github.com, raw.githubusercontent.com): network-FIRST. Band lists, song files,
+//    and setlists.json must always reflect what's actually on GitHub when online — only fall back to
+//    a cached copy if there's truly no network at all.
+//  - Everything else (the page shell, fonts, etc.): cache-first, for fast/offline-safe loading, with
+//    the cache silently refreshed in the background whenever online.
 
-const CACHE_NAME = 'onsong-viewer-v1';
+const CACHE_NAME = 'onsong-viewer-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -18,6 +22,27 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const url = event.request.url;
+  const isGithubData = url.includes('api.github.com') || url.includes('raw.githubusercontent.com');
+
+  if (isGithubData) {
+    // The app adds a cache-busting ?_=timestamp to these requests, so cache under the URL WITHOUT
+    // the query string — otherwise every fetch would be a new cache entry and offline lookups would miss.
+    const key = new Request(url.split('?')[0]);
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(key, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(key)) // offline — fall back to last-known cached copy
+    );
+    return;
+  }
 
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
