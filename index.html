@@ -310,6 +310,16 @@ window.addEventListener('error', function(e){
     border:3px dashed var(--accent); margin:14px;
   }
 
+  /* Phones: keep the toolbar on one line */
+  @media (max-width:600px){
+    #toolbar{ flex-wrap:nowrap; gap:3px; padding-left:6px; padding-right:6px; }
+    #toolbar .grp{ flex-shrink:0; gap:0; padding:1px; }
+    #toolbar button{ padding:7px 5px; font-size:12.5px; }
+    #toolbar #menuToggle{ padding:6px 4px; }
+    #toolbar .readout{ min-width:16px; padding:0 1px; font-size:11px; }
+    #toolbar .spacer{ flex:1 1 0; min-width:0; }
+  }
+
   @media (max-width:820px){
     #sidebar{ position:fixed; z-index:40; height:100%; box-shadow:0 0 30px rgba(0,0,0,.4); }
     #sidebar:not(.collapsed){ margin-left:0; }
@@ -360,7 +370,7 @@ window.addEventListener('error', function(e){
 
 <aside id="sidebar">
   <div id="brand">
-    <div class="mark">btsSong v0.18</div>
+    <div class="mark">btsSong v0.20</div>
     <div class="sub">OnSong Viewer</div>
   </div>
   <div id="folderBarWrap" style="display:none;">
@@ -386,17 +396,20 @@ window.addEventListener('error', function(e){
     <button class="ghost-btn" id="openFolderBtn" style="display:none;">📁 Open folder</button>
     <button class="ghost-btn" id="exportBtn">⇩ Export setlists</button>
     <button class="ghost-btn" id="importBtn">⇧ Import setlists</button>
+    <button class="ghost-btn" id="exportPrefsBtn" title="Save your notes, text sizes, transpose settings and capo choice to a file">⇩ Export my settings</button>
+    <button class="ghost-btn" id="importPrefsBtn" title="Load notes, text sizes, transpose settings and capo choice from a file">⇧ Import my settings</button>
     <button class="ghost-btn" id="clearCacheBtn">🧹 Clear offline cache</button>
   </div>
   <input type="file" id="fileInput" accept=".onsong,.txt" multiple style="display:none;">
   <input type="file" id="importInput" accept=".json" style="display:none;">
+  <input type="file" id="importPrefsInput" accept=".json" style="display:none;">
 </aside>
 
 <main id="main">
   <div id="toolbar">
     <button id="menuToggle" class="icon-only" title="Toggle setlist">☰</button>
     <div class="grp">
-      <button id="editToggle" title="Edit this song's raw text" disabled>✎ Edit</button>
+      <button id="editToggle" title="Edit this song's raw text" disabled>✎</button>
     </div>
     <div class="grp">
       <button id="transposeDown" title="Transpose down">♭ −</button>
@@ -404,10 +417,10 @@ window.addEventListener('error', function(e){
       <button id="transposeUp" title="Transpose up">♯ +</button>
     </div>
     <div class="grp">
-      <button id="capoCompToggle" title="Shift chords up by the song's capo amount — for players without a capo, e.g. bass">🪗 Capo comp</button>
+      <button id="capoCompToggle" title="Shift chords up by the song's capo amount — for players without a capo, e.g. bass">🪗 Capo</button>
     </div>
     <div class="grp">
-      <button id="noteToggle" title="Sticky note for this song (saved on this device)">📝 Note</button>
+      <button id="noteToggle" title="Sticky note for this song (saved on this device)">📝</button>
     </div>
     <div class="grp">
       <button id="fontDown" title="Smaller text">A−</button>
@@ -415,7 +428,7 @@ window.addEventListener('error', function(e){
     </div>
     <div class="spacer"></div>
     <div class="grp">
-      <button id="helpToggle" title="Show supported syntax">❓ Help</button>
+      <button id="helpToggle" title="Show supported syntax">❓</button>
       <button id="themeToggle" title="Toggle theme">☾</button>
     </div>
   </div>
@@ -426,7 +439,7 @@ window.addEventListener('error', function(e){
     </div>
   </div>
   <div id="stickyNote">
-    <div class="noteHead"><span class="t">📝 Note</span><button id="noteClear" title="Delete this note">🗑</button><button id="noteClose" title="Hide note">✕</button></div>
+    <div class="noteHead"><span class="t">📝</span><button id="noteClear" title="Delete this note">🗑</button><button id="noteClose" title="Hide note">✕</button></div>
     <textarea id="noteText" rows="4" placeholder="Notes for this song…" spellcheck="false"></textarea>
   </div>
   <div id="floatingControls">
@@ -1241,11 +1254,21 @@ window.addEventListener('error', function(e){
   }
 
 
+  /* Transpose is remembered per song (on this device) */
+  const LS_TRANSPOSE = 'osv_transpose_v1';
+  let transposes = {};
+  try{ transposes = JSON.parse(localStorage.getItem(LS_TRANSPOSE) || '{}') || {}; }catch(e){ transposes = {}; }
+  function saveTranspose(){
+    const id = state.activeId; if(!id) return;
+    if(state.transpose === 0) delete transposes[id]; else transposes[id] = state.transpose;
+    try{ localStorage.setItem(LS_TRANSPOSE, JSON.stringify(transposes)); }catch(e){}
+  }
+
   async function selectSong(id){
     const song = state.songs.find(s=>s.id===id);
     if(!song) return;
     state.activeId = id;
-    state.transpose = 0;
+    state.transpose = transposes[id] || 0;
     state.editing = false;
     stopAutoscroll();
     updateTransposeReadout();
@@ -1259,6 +1282,7 @@ window.addEventListener('error', function(e){
     }
     renderList();
     renderSong(song);
+    if(window.osvApplySongFont) window.osvApplySongFont();
     if(window.osvUpdateNote) window.osvUpdateNote();
     document.getElementById('editToggle').disabled = false;
     updateSongNavButtons();
@@ -1610,7 +1634,7 @@ window.addEventListener('error', function(e){
     const song = currentSong();
     if(!song) return;
     state.editing = true;
-    document.getElementById('editToggle').textContent = '✎ Editing…';
+    document.getElementById('editToggle').textContent = '✎…';
 
     els.songArea.innerHTML = '';
     const wrap = document.createElement('div');
@@ -1648,7 +1672,7 @@ window.addEventListener('error', function(e){
 
   function exitEditMode(){
     state.editing = false;
-    document.getElementById('editToggle').textContent = '✎ Edit';
+    document.getElementById('editToggle').textContent = '✎';
     const song = currentSong();
     if(song) renderSong(song);
   }
@@ -1718,10 +1742,10 @@ window.addEventListener('error', function(e){
   }
 
   document.getElementById('transposeUp').onclick = ()=>{
-    state.transpose++; updateTransposeReadout(); rerenderActive();
+    state.transpose++; saveTranspose(); updateTransposeReadout(); rerenderActive();
   };
   document.getElementById('transposeDown').onclick = ()=>{
-    state.transpose--; updateTransposeReadout(); rerenderActive();
+    state.transpose--; saveTranspose(); updateTransposeReadout(); rerenderActive();
   };
 
   const capoCompBtn = document.getElementById('capoCompToggle');
@@ -1737,14 +1761,24 @@ window.addEventListener('error', function(e){
   };
   applyCapoCompButton();
 
-  document.getElementById('fontUp').onclick = ()=>{
-    state.fontSize = Math.min(32, state.fontSize+2);
-    els.songArea.style.fontSize = state.fontSize+'px';
+  /* Text size is remembered per song (on this device). Songs you haven't resized use the default. */
+  const DEFAULT_FONT = 18, LS_FONTS = 'osv_fontsize_v1';
+  let fontSizes = {};
+  try{ fontSizes = JSON.parse(localStorage.getItem(LS_FONTS) || '{}') || {}; }catch(e){ fontSizes = {}; }
+  window.osvApplySongFont = function(){
+    const id = state.activeId;
+    state.fontSize = (id && fontSizes[id]) || DEFAULT_FONT;
+    els.songArea.style.fontSize = state.fontSize + 'px';
   };
-  document.getElementById('fontDown').onclick = ()=>{
-    state.fontSize = Math.max(8, state.fontSize-2);
-    els.songArea.style.fontSize = state.fontSize+'px';
-  };
+  function changeFont(delta){
+    state.fontSize = Math.max(8, Math.min(32, state.fontSize + delta));
+    els.songArea.style.fontSize = state.fontSize + 'px';
+    const id = state.activeId; if(!id) return;
+    if(state.fontSize === DEFAULT_FONT) delete fontSizes[id]; else fontSizes[id] = state.fontSize;
+    try{ localStorage.setItem(LS_FONTS, JSON.stringify(fontSizes)); }catch(e){}
+  }
+  document.getElementById('fontUp').onclick = ()=> changeFont(2);
+  document.getElementById('fontDown').onclick = ()=> changeFont(-2);
   document.getElementById('themeToggle').onclick = ()=>{
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', state.theme);
@@ -1907,6 +1941,60 @@ window.addEventListener('error', function(e){
     importInput.value = '';
   };
 
+  /* ---- Export / import of personal settings: notes, text sizes, transpose, capo default ---- */
+  function readLS(key, fallback){ try{ return JSON.parse(localStorage.getItem(key) || 'null') || fallback; }catch(e){ return fallback; } }
+  document.getElementById('exportPrefsBtn').onclick = ()=>{
+    const notes = readLS('osv_notes_v1', {}), pos = readLS('osv_note_pos_v2', {}),
+          fonts = readLS('osv_fontsize_v1', {}), trans = readLS(LS_TRANSPOSE, {});
+    const songs = {};
+    const put = (id, k, v)=>{ (songs[id] = songs[id] || {})[k] = v; };
+    Object.keys(notes).forEach(id=> put(id, 'note', notes[id]));
+    Object.keys(pos).forEach(id=>{ if(notes[id]) put(id, 'notePos', pos[id]); });
+    Object.keys(fonts).forEach(id=> put(id, 'fontSize', fonts[id]));
+    Object.keys(trans).forEach(id=> put(id, 'transpose', trans[id]));
+    const payload = { type: 'btsSong-settings', version: 1, exportedAt: new Date().toISOString(), capoComp: !!state.capoCompensate, songs };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'btsSong-settings.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  };
+  const importPrefsInput = document.getElementById('importPrefsInput');
+  document.getElementById('importPrefsBtn').onclick = ()=> importPrefsInput.click();
+  importPrefsInput.onchange = (e)=>{
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const data = JSON.parse(reader.result);
+        if(!data || data.type !== 'btsSong-settings' || typeof data.songs !== 'object') throw new Error('bad file');
+        const ids = Object.keys(data.songs);
+        if(!confirm('Import settings for '+ids.length+' song(s)?\n\nThis replaces notes, text sizes and transpose settings for those songs on this device.')) return;
+        const notes = readLS('osv_notes_v1', {}), pos = readLS('osv_note_pos_v2', {}),
+              fonts = readLS('osv_fontsize_v1', {}), trans = readLS(LS_TRANSPOSE, {});
+        ids.forEach(id=>{
+          const d = data.songs[id] || {};
+          if(typeof d.note === 'string' && d.note.trim()){ notes[id] = d.note; if(d.notePos) pos[id] = d.notePos; else delete pos[id]; }
+          if(typeof d.fontSize === 'number') fonts[id] = d.fontSize;
+          if(typeof d.transpose === 'number') trans[id] = d.transpose;
+        });
+        localStorage.setItem('osv_notes_v1', JSON.stringify(notes));
+        localStorage.setItem('osv_note_pos_v2', JSON.stringify(pos));
+        localStorage.setItem('osv_fontsize_v1', JSON.stringify(fonts));
+        localStorage.setItem(LS_TRANSPOSE, JSON.stringify(trans));
+        if(typeof data.capoComp === 'boolean') localStorage.setItem('osv_capo_comp', data.capoComp ? '1' : '0');
+        alert('Imported. The app will reload to apply them.');
+        location.reload();
+      }catch(err){
+        alert('Could not read that file as a btsSong settings file.');
+      }
+    };
+    reader.readAsText(file);
+    importPrefsInput.value = '';
+  };
+
   document.getElementById('clearCacheBtn').onclick = async ()=>{
     if(!confirm('Clear the offline cache so songs re-download fresh next time they\'re opened?\n\nYour setlists and any manually-added local songs are NOT affected — only cached copies of GitHub-hosted files.')) return;
     try{
@@ -2011,7 +2099,7 @@ window.addEventListener('error', function(e){
       if(id && open) place();
       const has = !!(id && notes[id]);
       btn.classList.toggle('active', !!(id && open));
-      btn.innerHTML = has ? '📝 Note <span class="dot">•</span>' : '📝 Note';
+      btn.innerHTML = has ? '📝<span class="dot">•</span>' : '📝';
     }
     // Called whenever the song changes: show the note automatically if this song has one.
     window.osvUpdateNote = function(){
@@ -2025,7 +2113,7 @@ window.addEventListener('error', function(e){
       const id = state.activeId; if(!id) return;
       if(ta.value.trim()) notes[id] = ta.value; else delete notes[id];
       saveNotes();
-      btn.innerHTML = notes[id] ? '📝 Note <span class="dot">•</span>' : '📝 Note';
+      btn.innerHTML = notes[id] ? '📝<span class="dot">•</span>' : '📝';
     });
     btn.onclick = ()=>{
       if(!state.activeId) return;
