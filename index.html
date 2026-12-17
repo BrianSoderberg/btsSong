@@ -315,9 +315,12 @@ window.addEventListener('error', function(e){
     #toolbar{ flex-wrap:nowrap; gap:3px; padding-left:6px; padding-right:6px; }
     #toolbar .grp{ flex-shrink:0; gap:0; padding:1px; }
     #toolbar button{ padding:7px 5px; font-size:12.5px; }
-    #toolbar #menuToggle{ padding:6px 4px; }
+    #toolbar #menuToggle{ padding:6px 4px; width:32px; }
     #toolbar .readout{ min-width:16px; padding:0 1px; font-size:11px; }
     #toolbar .spacer{ flex:1 1 0; min-width:0; }
+    #transposeDown, #transposeUp{ font-size:15px !important; padding:5px 6px !important; }
+    #fontDown, #fontUp{ font-size:13px !important; }
+    #fontUp{ margin-left:6px; }
   }
 
   @media (max-width:820px){
@@ -370,7 +373,7 @@ window.addEventListener('error', function(e){
 
 <aside id="sidebar">
   <div id="brand">
-    <div class="mark">btsSong v0.20</div>
+    <div class="mark">btsSong v0.21</div>
     <div class="sub">OnSong Viewer</div>
   </div>
   <div id="folderBarWrap" style="display:none;">
